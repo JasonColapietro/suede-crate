@@ -44,3 +44,14 @@ test('body parser rejects oversized, wrong-content-type and invalid JSON request
 test('traffic guard bounds repeated requests and resets after a minute', () => {
   const r = req('POST', {}); allowRequest(r, { limit: 2, now: 100 }); allowRequest(r, { limit: 2, now: 101 }); assert.throws(() => allowRequest(r, { limit: 2, now: 102 }), e => e.status === 429); allowRequest(r, { limit: 2, now: 60101 });
 });
+
+test('streamed JSON preserves Unicode across byte boundaries and counts raw bytes', async () => {
+  const expected = { query: 'Björk 🎸' };
+  const raw = Buffer.from(JSON.stringify(expected));
+  const stream = Readable.from([...raw].map(byte => Buffer.from([byte])));
+  stream.headers = { 'content-type': 'application/json' };
+  assert.deepEqual(await readBody(stream), expected);
+  const oversized = Readable.from([Buffer.alloc(8000, 32), Buffer.alloc(8001, 32)]);
+  oversized.headers = { 'content-type': 'application/json' };
+  await assert.rejects(readBody(oversized), error => error.status === 413);
+});
